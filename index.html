@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover, maximum-scale=1.0">
+    <title>运输车控制系统 · 三电机独立监控</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700;14..32,800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <style>
+        :root {
+            --bg: #0f1722;
+            --card: #1a2332;
+            --accent: #f59e0b;
+            --blue: #3b82c4;
+            --orange: #f97316;
+            --green: #10b981;
+            --red: #ef4444;
+            --text: #e8ecf2;
+            --text2: #94a3b8;
+            --border: #2a3644;
+            --shadow: 0 6px 22px rgba(0,0,0,0.4);
+        }
+        * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color: transparent; user-select:none; }
+        body {
+            font-family: 'Inter', sans-serif;
+            background: radial-gradient(circle at 40% 10%, #141e2a, #0a0f16);
+            min-height: 100vh;
+            display: flex; align-items: center; justify-content: center; padding: 10px;
+        }
+        .phone {
+            max-width: 430px; width: 100%; background: var(--bg); border-radius: 42px;
+            padding: 14px 12px 20px; box-shadow: 0 20px 50px rgba(0,0,0,0.7), inset 0 0 0 1px rgba(255,255,255,0.04);
+            border: 2px solid #2e3a4a; color: var(--text); display: flex; flex-direction: column; gap: 10px;
+        }
+        .status-bar {
+            display: flex; justify-content: space-between; align-items: center;
+            background: #1a2332; border-radius: 26px; padding: 7px 14px; font-size:0.78rem; font-weight:600; border:1px solid #2a3644;
+        }
+        .bt-area { display:flex; align-items:center; gap:6px; }
+        .led { width:10px; height:10px; border-radius:50%; background:#4a5a6e; transition:0.3s; }
+        .led.active { background:#10b981; box-shadow:0 0 12px #10b981; animation:pulse 1.4s infinite; }
+        @keyframes pulse { 0%,100%{opacity:0.6;transform:scale(1);} 50%{opacity:1;transform:scale(1.15);} }
+        .clock { font-family:monospace; font-weight:700; font-size:0.85rem; color:#cbd5e1; }
+        .btn {
+            background:#253040; border:none; padding:7px 14px; border-radius:20px; font-weight:600; font-size:0.66rem;
+            color:#e2e8f0; cursor:pointer; display:inline-flex; align-items:center; gap:5px; border:1px solid #3a4a5e;
+            transition:0.15s; white-space:nowrap;
+        }
+        .btn:active { transform:scale(0.94); background:#3a4a5e; }
+        .btn-accent { background:#d97706; border-color:#f59e0b; color:#fff; font-weight:700; }
+        .btn-danger { background:#b91c1c; border-color:#dc2626; color:#fff; }
+        .btn-blue { background:#1e4d80; border-color:#3b82c4; color:#fff; }
+        .btn-orange { background:#a0401a; border-color:#f97316; color:#fff; }
+        .btn-green { background:#0d6b4a; border-color:#10b981; color:#fff; }
+        .btn-stop-all {
+            background:#b91c1c; border-color:#ef4444; color:#fff; font-weight:800;
+            font-size:0.85rem; letter-spacing:1px; padding:12px 20px;
+            box-shadow:0 0 18px rgba(239,68,68,0.45);
+            animation: stopGlow 1.5s infinite;
+        }
+        @keyframes stopGlow { 0%,100%{box-shadow:0 0 10px rgba(239,68,68,0.3);} 50%{box-shadow:0 0 28px rgba(239,68,68,0.7);} }
+        .config-panel {
+            display:none; background:#1a2332; border-radius:16px; padding:10px; flex-direction:column; gap:7px; border:1px solid #2a3644;
+        }
+        .config-panel input {
+            background:#0a0f16; border:1px solid #2a3644; color:#e2e8f0; padding:5px 10px; border-radius:12px;
+            font-family:monospace; font-size:0.62rem; flex:1; outline:none;
+        }
+        .row { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+        .section-label {
+            font-weight:700; font-size:0.7rem; color:#f59e0b; letter-spacing:0.5px; display:flex; align-items:center; gap:5px;
+        }
+        .motors-grid {
+            display: flex; flex-direction: column; gap: 12px;
+        }
+        .motor-panel {
+            background: var(--card); border-radius: 22px; padding: 14px 16px;
+            border:2px solid #2a3644; display: flex; align-items: center; gap: 14px;
+            transition: 0.3s; position: relative; overflow: hidden;
+        }
+        .motor-panel.m1 { border-left: 4px solid #3b82c4; }
+        .motor-panel.m2 { border-left: 4px solid #f97316; }
+        .motor-panel.m3 { border-left: 4px solid #10b981; }
+        .motor-panel.running-forward {
+            box-shadow: 0 0 20px rgba(16,185,129,0.2);
+            border-color: #10b981;
+        }
+        .motor-panel.running-backward {
+            box-shadow: 0 0 20px rgba(249,115,22,0.2);
+            border-color: #f97316;
+        }
+
+        .motor-visual {
+            flex-shrink: 0; width: 80px; height: 80px;
+            display: flex; align-items: center; justify-content: center;
+            position: relative;
+        }
+        .motor-rotor {
+            width: 64px; height: 64px; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            transition: 0.3s;
+        }
+        .motor-rotor.spin-cw { animation: spinCW 0.6s linear infinite; }
+        .motor-rotor.spin-ccw { animation: spinCCW 0.6s linear infinite; }
+        @keyframes spinCW { from{transform:rotate(0deg);} to{transform:rotate(360deg);} }
+        @keyframes spinCCW { from{transform:rotate(360deg);} to{transform:rotate(0deg);} }
+        .motor-visual svg { width:70px; height:70px; }
+        .motor-info { flex:1; display: flex; flex-direction: column; gap: 4px; }
+        .motor-name { font-weight:700; font-size:0.8rem; color:#e8ecf2; }
+        .motor-status-text { font-weight:700; font-size:0.9rem; }
+        .motor-status-text.forward { color:#10b981; }
+        .motor-status-text.backward { color:#f97316; }
+        .motor-status-text.stopped { color:#64748b; }
+        .motor-controls { display: flex; gap: 6px; flex-shrink: 0; }
+        .ctrl-btn {
+            padding:8px 12px; border-radius:14px; font-weight:700; font-size:0.62rem;
+            cursor:pointer; text-align:center; transition:0.12s; border:1px solid transparent;
+            background: transparent; color:#e2e8f0; min-width: 52px;
+        }
+        .ctrl-btn:active { transform:scale(0.92); }
+        .ctrl-fwd { background:#0d3a2a; border-color:#10b981; color:#6ee7b7; }
+        .ctrl-rev { background:#3a1a0a; border-color:#f97316; color:#fdba74; }
+        .log-box {
+            background:#0a0f16; border-radius:14px; padding:7px 10px; height:60px; overflow-y:auto;
+            font-family:monospace; font-size:0.55rem; color:#7a8d9a; border:1px solid #1a2430;
+        }
+        .log-entry { border-bottom:1px solid #141e2a; padding:2px 0; }
+        .log-entry.tx { color:#fbbf24; } .log-entry.rx { color:#10b981; }
+    </style>
+</head>
+<body>
+<div class="phone">
+    <div class="status-bar">
+        <div class="bt-area">
+            <div class="led" id="bleLed"></div>
+            <span id="connStatus">未连接</span>
+            <button class="btn" id="configToggleBtn"><i class="fas fa-cog"></i></button>
+        </div>
+        <div class="clock" id="liveClock">--:--:--</div>
+    </div>
+
+    <div class="config-panel" id="configPanel">
+        <div class="row">
+            <input id="serviceUuid" value="0000fff0-0000-1000-8000-00805f9b34fb" placeholder="服务UUID">
+            <input id="notifyUuid" value="0000fff1-0000-1000-8000-00805f9b34fb" placeholder="通知UUID">
+            <input id="writeUuid" value="0000fff1-0000-1000-8000-00805f9b34fb" placeholder="写入UUID">
+        </div>
+        <div class="row">
+            <button class="btn" id="scanBtn"><i class="fas fa-search"></i> 扫描</button>
+            <button class="btn" id="connectBtn" disabled>连接</button>
+            <button class="btn btn-danger" id="disconnectBtn" disabled>断开</button>
+            <button class="btn" id="simulateBtn"><i class="fas fa-flask"></i> 模拟</button>
+        </div>
+    </div>
+
+    <div class="section-label"><i class="fas fa-cogs"></i> 电机运行状态</div>
+    <div class="motors-grid">
+        <!-- 电机1 (A/B) -->
+        <div class="motor-panel m1 stopped" id="motorPanel1">
+            <div class="motor-visual">
+                <div class="motor-rotor" id="motorRotor1">
+                    <svg viewBox="0 0 70 70">
+                        <circle cx="35" cy="35" r="32" fill="none" stroke="#3b82c4" stroke-width="3" opacity="0.6"/>
+                        <circle cx="35" cy="35" r="8" fill="#3b82c4"/>
+                        <rect x="31" y="3" width="8" height="30" rx="4" fill="#3b82c4" opacity="0.8"/>
+                        <rect x="31" y="37" width="8" height="30" rx="4" fill="#3b82c4" opacity="0.8"/>
+                        <rect x="3" y="31" width="30" height="8" rx="4" fill="#3b82c4" opacity="0.8"/>
+                        <rect x="37" y="31" width="30" height="8" rx="4" fill="#3b82c4" opacity="0.8"/>
+                    </svg>
+                </div>
+            </div>
+            <div class="motor-info">
+                <div class="motor-name">电机 1 <span style="color:#3b82c4;">M1</span> (A/B)</div>
+                <div class="motor-status-text stopped" id="motorStatus1">停止</div>
+            </div>
+            <div class="motor-controls">
+                <button class="ctrl-btn ctrl-fwd" id="m1FwdBtn">A 正转</button>
+                <button class="ctrl-btn ctrl-rev" id="m1RevBtn">B 反转</button>
+            </div>
+        </div>
+
+        <!-- 电机2 (5/6) -->
+        <div class="motor-panel m2 stopped" id="motorPanel2">
+            <div class="motor-visual">
+                <div class="motor-rotor" id="motorRotor2">
+                    <svg viewBox="0 0 70 70">
+                        <circle cx="35" cy="35" r="32" fill="none" stroke="#f97316" stroke-width="3" opacity="0.6"/>
+                        <circle cx="35" cy="35" r="8" fill="#f97316"/>
+                        <rect x="31" y="3" width="8" height="30" rx="4" fill="#f97316" opacity="0.8"/>
+                        <rect x="31" y="37" width="8" height="30" rx="4" fill="#f97316" opacity="0.8"/>
+                        <rect x="3" y="31" width="30" height="8" rx="4" fill="#f97316" opacity="0.8"/>
+                        <rect x="37" y="31" width="30" height="8" rx="4" fill="#f97316" opacity="0.8"/>
+                    </svg>
+                </div>
+            </div>
+            <div class="motor-info">
+                <div class="motor-name">电机 2 <span style="color:#f97316;">M2</span> (5/6)</div>
+                <div class="motor-status-text stopped" id="motorStatus2">停止</div>
+            </div>
+            <div class="motor-controls">
+                <button class="ctrl-btn ctrl-fwd" id="m2FwdBtn">5 正转</button>
+                <button class="ctrl-btn ctrl-rev" id="m2RevBtn">6 反转</button>
+            </div>
+        </div>
+
+        <!-- 电机3 (C/D) -->
+        <div class="motor-panel m3 stopped" id="motorPanel3">
+            <div class="motor-visual">
+                <div class="motor-rotor" id="motorRotor3">
+                    <svg viewBox="0 0 70 70">
+                        <circle cx="35" cy="35" r="32" fill="none" stroke="#10b981" stroke-width="3" opacity="0.6"/>
+                        <circle cx="35" cy="35" r="8" fill="#10b981"/>
+                        <rect x="31" y="3" width="8" height="30" rx="4" fill="#10b981" opacity="0.8"/>
+                        <rect x="31" y="37" width="8" height="30" rx="4" fill="#10b981" opacity="0.8"/>
+                        <rect x="3" y="31" width="30" height="8" rx="4" fill="#10b981" opacity="0.8"/>
+                        <rect x="37" y="31" width="30" height="8" rx="4" fill="#10b981" opacity="0.8"/>
+                    </svg>
+                </div>
+            </div>
+            <div class="motor-info">
+                <div class="motor-name">电机 3 <span style="color:#10b981;">M3</span> (C/D)</div>
+                <div class="motor-status-text stopped" id="motorStatus3">停止</div>
+            </div>
+            <div class="motor-controls">
+                <button class="ctrl-btn ctrl-fwd" id="m3FwdBtn">C 正转</button>
+                <button class="ctrl-btn ctrl-rev" id="m3RevBtn">D 反转</button>
+            </div>
+        </div>
+    </div>
+
+    <div style="text-align:center; margin-top:4px;">
+        <button class="btn btn-stop-all" id="stopAllBtn" style="width:100%; justify-content:center;">
+            <i class="fas fa-hand"></i> S 所有电机立即停止
+        </button>
+    </div>
+
+    <div class="log-box" id="sysLog">⚙️ 运输车控制系统就绪 · 三电机独立监控</div>
+</div>
+
+<script>
+(function() {
+    const bleLed = document.getElementById('bleLed');
+    const connStatus = document.getElementById('connStatus');
+    const configToggleBtn = document.getElementById('configToggleBtn');
+    const configPanel = document.getElementById('configPanel');
+    const scanBtn = document.getElementById('scanBtn');
+    const connectBtn = document.getElementById('connectBtn');
+    const disconnectBtn = document.getElementById('disconnectBtn');
+    const simulateBtn = document.getElementById('simulateBtn');
+    const serviceUuidInput = document.getElementById('serviceUuid');
+    const notifyUuidInput = document.getElementById('notifyUuid');
+    const writeUuidInput = document.getElementById('writeUuid');
+    const sysLog = document.getElementById('sysLog');
+    const clockSpan = document.getElementById('liveClock');
+
+    let bluetoothDevice = null, gattServer = null, notifyChar = null, writeChar = null, isConnected = false;
+    let motorStates = [0, 0, 0]; // 0停止, 1正转, 2反转 对应 M1, M2, M3
+
+    const rotors = [
+        document.getElementById('motorRotor1'),
+        document.getElementById('motorRotor2'),
+        document.getElementById('motorRotor3')
+    ];
+    const panels = [
+        document.getElementById('motorPanel1'),
+        document.getElementById('motorPanel2'),
+        document.getElementById('motorPanel3')
+    ];
+    const statusTexts = [
+        document.getElementById('motorStatus1'),
+        document.getElementById('motorStatus2'),
+        document.getElementById('motorStatus3')
+    ];
+
+    function addSysLog(msg, type='system') {
+        const div = document.createElement('div');
+        div.className = 'log-entry ' + type;
+        div.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+        sysLog.appendChild(div); sysLog.scrollTop = sysLog.scrollHeight;
+        if(sysLog.children.length > 30) sysLog.removeChild(sysLog.children[0]);
+    }
+    function updateClock() { clockSpan.textContent = new Date().toLocaleTimeString('zh-CN',{hour12:false}); }
+    setInterval(updateClock,1000); updateClock();
+
+    function updateConnectionUI(connected) {
+        isConnected = connected;
+        bleLed.classList.toggle('active', connected);
+        connStatus.textContent = connected ? '已连接' : '未连接';
+        connectBtn.disabled = connected || !bluetoothDevice;
+        disconnectBtn.disabled = !connected;
+        scanBtn.disabled = connected;
+    }
+
+    async function sendCommand(cmd, desc) {
+        if (!isConnected || !writeChar) { addSysLog('⚠️ 未连接: '+cmd, 'tx'); return; }
+        try {
+            await writeChar.writeValue(new TextEncoder().encode(cmd));
+            addSysLog(`📤 ${cmd} (${desc})`, 'tx');
+        } catch(e) { addSysLog(`发送失败: ${e.message}`, 'tx'); }
+    }
+
+    function updateSingleMotor(i, state) {
+        const rotor = rotors[i];
+        const panel = panels[i];
+        const statusText = statusTexts[i];
+        rotor.classList.remove('spin-cw', 'spin-ccw');
+        if (state === 1) rotor.classList.add('spin-cw');
+        else if (state === 2) rotor.classList.add('spin-ccw');
+        panel.classList.remove('running-forward', 'running-backward');
+        if (state === 1) panel.classList.add('running-forward');
+        else if (state === 2) panel.classList.add('running-backward');
+        statusText.classList.remove('forward', 'backward', 'stopped');
+        if (state === 1) { statusText.textContent = '正转'; statusText.classList.add('forward'); }
+        else if (state === 2) { statusText.textContent = '反转'; statusText.classList.add('backward'); }
+        else { statusText.textContent = '停止'; statusText.classList.add('stopped'); }
+    }
+
+    function updateAllMotors() {
+        for (let i = 0; i < 3; i++) updateSingleMotor(i, motorStates[i]);
+    }
+
+    // ★ 新解析逻辑：根据值1/值2的数值范围分别更新对应电机
+    function parseSensorData(raw) {
+        const match = raw.match(/#(\d+)#(\d+)#(\d+)#/);
+        if (!match) return;
+        const v1 = parseInt(match[1]);
+        const v2 = parseInt(match[2]);
+        // v3 忽略
+
+        // 处理值1：区分 AB 控制(256/512/0) 和 CD 控制(1/2/0)
+        if (v1 === 0 || v1 === 256 || v1 === 512) {
+            // AB 电机 (M1) 状态
+            let state = 0;
+            if (v1 === 256) state = 1;
+            else if (v1 === 512) state = 2;
+            if (motorStates[0] !== state) {
+                motorStates[0] = state;
+                updateSingleMotor(0, state);
+            }
+        }
+        if (v1 === 0 || v1 === 1 || v1 === 2) {
+            // CD 电机 (M3) 状态
+            let state = 0;
+            if (v1 === 1) state = 1;
+            else if (v1 === 2) state = 2;
+            if (motorStates[2] !== state) {
+                motorStates[2] = state;
+                updateSingleMotor(2, state);
+            }
+        }
+
+        // 处理值2：56 电机 (M2) 状态
+        if (v2 === 0 || v2 === 256 || v2 === 512) {
+            let state = 0;
+            if (v2 === 256) state = 1;
+            else if (v2 === 512) state = 2;
+            if (motorStates[1] !== state) {
+                motorStates[1] = state;
+                updateSingleMotor(1, state);
+            }
+        }
+
+        addSysLog(`📥 上传值: ${v1}, ${v2}, ${match[3]} → 解析后电机状态: ${motorStates.join(',')}`, 'rx');
+    }
+
+    function onNotification(event) {
+        const val = event.target.value;
+        if (!val) return;
+        parseSensorData(new TextDecoder('utf-8').decode(val).trim());
+    }
+
+    async function scan() {
+        if (!navigator.bluetooth) { alert('需要Web Bluetooth'); return; }
+        const svc = serviceUuidInput.value.trim(); if(!svc) return alert('输入UUID');
+        try {
+            const d = await navigator.bluetooth.requestDevice({ filters: [{ services: [svc] }], optionalServices: [svc] });
+            bluetoothDevice = d; connectBtn.disabled = false;
+            addSysLog(`已选择设备: ${d.name||d.id}`, 'system');
+        } catch(e) { if(!e.message.includes('cancelled')) addSysLog(`扫描错误: ${e.message}`); }
+    }
+    async function connect() {
+        if (!bluetoothDevice) return;
+        const svc = serviceUuidInput.value.trim(), ntf = notifyUuidInput.value.trim(), wrt = writeUuidInput.value.trim();
+        try {
+            gattServer = await bluetoothDevice.gatt.connect();
+            const service = await gattServer.getPrimaryService(svc);
+            notifyChar = await service.getCharacteristic(ntf);
+            await notifyChar.startNotifications();
+            notifyChar.addEventListener('characteristicvaluechanged', onNotification);
+            if (wrt) { try { writeChar = await service.getCharacteristic(wrt); } catch(e) {} }
+            updateConnectionUI(true);
+            bluetoothDevice.addEventListener('gattserverdisconnected', onDisconnect);
+            addSysLog('✅ 蓝牙已连接', 'system');
+        } catch(e) { addSysLog(`连接失败: ${e.message}`); updateConnectionUI(false); }
+    }
+    function onDisconnect() {
+        addSysLog('🔌 断开');
+        if (notifyChar) notifyChar.removeEventListener('characteristicvaluechanged', onNotification);
+        notifyChar = writeChar = null; updateConnectionUI(false);
+    }
+    function disconnect() { if (bluetoothDevice?.gatt.connected) bluetoothDevice.gatt.disconnect(); else onDisconnect(); }
+
+    configToggleBtn.addEventListener('click', ()=> configPanel.style.display = configPanel.style.display==='none'?'flex':'none');
+    scanBtn.addEventListener('click', scan);
+    connectBtn.addEventListener('click', connect);
+    disconnectBtn.addEventListener('click', disconnect);
+
+    // 控制按钮绑定
+    document.getElementById('m1FwdBtn').addEventListener('click', ()=> sendCommand('A', '电机1正转'));
+    document.getElementById('m1RevBtn').addEventListener('click', ()=> sendCommand('B', '电机1反转'));
+    document.getElementById('m2FwdBtn').addEventListener('click', ()=> sendCommand('5', '电机2正转'));
+    document.getElementById('m2RevBtn').addEventListener('click', ()=> sendCommand('6', '电机2反转'));
+    document.getElementById('m3FwdBtn').addEventListener('click', ()=> sendCommand('C', '电机3正转'));
+    document.getElementById('m3RevBtn').addEventListener('click', ()=> sendCommand('D', '电机3反转'));
+    document.getElementById('stopAllBtn').addEventListener('click', ()=> sendCommand('S', '所有电机停止'));
+
+    // 模拟数据，生成符合最新协议的值
+    simulateBtn.addEventListener('click', ()=>{
+        // 随机选择值1编码类型：0/1/2 或 0/256/512，但0共用
+        const mode = Math.floor(Math.random() * 2); // 0: 0/1/2, 1: 0/256/512
+        let v1;
+        if (mode === 0) {
+            v1 = [0, 1, 2][Math.floor(Math.random()*3)];
+        } else {
+            v1 = [0, 256, 512][Math.floor(Math.random()*3)];
+        }
+        const v2 = [0, 256, 512][Math.floor(Math.random()*3)];
+        const v3 = 0; // 无用
+        const raw = `#${v1}#${v2}#${v3}#`;
+        parseSensorData(raw);
+        addSysLog('🧪 模拟数据已注入', 'system');
+    });
+
+    function init() {
+        updateConnectionUI(false);
+        updateAllMotors();
+        addSysLog('⚙️ 运输车控制系统已启动 · 新协议：值1/值2 0/256/512 或 0/1/2');
+    }
+    init();
+})();
+</script>
+</body>
+</html>
